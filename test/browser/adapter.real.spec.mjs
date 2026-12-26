@@ -4,10 +4,29 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from '@playwright/test';
 import validator from 'gltf-validator';
-import { resetServerStats } from './browser-utils.mjs';
+import { adapterBackends, adapterProvidesCopcJs, resetServerStats } from './browser-utils.mjs';
 import { assertValidTileset } from '../tilesetValidation.mjs';
 
-for (const backend of ['copc-js', 'rust']) {
+test('Tiles factory opens Autzen with the default backend of the installed Adapter', async ({ page }) => {
+  test.skip(!process.env.COPC_TILES_AUTZEN, 'Set COPC_TILES_AUTZEN to the verified Autzen COPC sample.');
+  await page.goto('/test/browser/adapter.html');
+  const result = await page.evaluate(() => window.openThroughTilesFactory({ url: '/__copc/autzen.copc.laz' }));
+  assert.deepEqual(result, { hierarchyNodeCount: 278, pointCount: 61_201 });
+});
+
+test('Tiles factory surfaces the Adapter error for a removed copc-js backend', async ({ page }) => {
+  test.skip(adapterProvidesCopcJs, 'The installed Adapter still provides copc-js.');
+  await page.goto('/test/browser/adapter.html');
+  await resetServerStats(page);
+  const result = await page.evaluate(() => window.openThroughTilesFactory({ url: '/__copc/autzen.copc.laz', backend: 'copc-js' })
+    .then(() => null, (error) => ({ name: error.name, message: error.message })));
+  const stats = await page.evaluate(async () => (await fetch('/__stats')).json());
+  assert.equal(result?.name, 'TypeError');
+  assert.match(result.message, /'copc-js' COPC backend was removed/);
+  assert.equal(stats.copcRequests.length, 0, 'the selector is rejected before source access');
+});
+
+for (const backend of adapterBackends) {
   test(`real Autzen ${backend} live provider rejects projected bounds before point reads`, async ({ page }) => {
     test.skip(!process.env.COPC_TILES_AUTZEN, 'Set COPC_TILES_AUTZEN to the verified Autzen COPC sample.');
     test.setTimeout(120_000);

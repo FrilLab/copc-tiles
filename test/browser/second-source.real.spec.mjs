@@ -5,10 +5,10 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from '@playwright/test';
 import validator from 'gltf-validator';
-import { resetServerStats } from './browser-utils.mjs';
+import { adapterBackends, resetServerStats } from './browser-utils.mjs';
 import { assertValidTileset } from '../tilesetValidation.mjs';
 
-for (const backend of ['copc-js', 'rust']) {
+for (const backend of adapterBackends) {
 test(`optional second real COPC /core ${backend}: bounded read, encode, validate and render`, async ({ page }) => {
   const url = process.env.COPC_TILES_SOFI_URL ?? process.env.COPC_TILES_SECOND_COPC_URL;
   test.skip(!url, 'Set COPC_TILES_SOFI_URL to the public CORS-enabled SoFi COPC source for this opt-in test.');

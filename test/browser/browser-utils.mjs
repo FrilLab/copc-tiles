@@ -1,4 +1,9 @@
 import assert from 'node:assert/strict';
+import * as adapterCore from '@frillab/copc-adapter/core';
+
+/** Adapter 0.9 removed copc-js; earlier supported releases still provide it. */
+export const adapterProvidesCopcJs = 'copcJsBackend' in adapterCore;
+export const adapterBackends = adapterProvidesCopcJs ? ['copc-js', 'rust'] : ['rust'];
 
 export const rootContentUri = 'content/726f6f74.glb';
 export const childContentUri = 'content/6c656674.glb';
