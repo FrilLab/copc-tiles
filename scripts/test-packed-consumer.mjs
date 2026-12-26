@@ -14,7 +14,7 @@ const typescriptCli = join(await findPackageDirectory('typescript'), 'bin/tsc');
 const tempRoot = await mkdtemp(join(tmpdir(), 'copc-tiles-packed-consumer-'));
 const packDirectory = join(tempRoot, 'packs');
 const consumerDirectory = join(tempRoot, 'renderers');
-const candidateConsumerDirectory = join(tempRoot, 'adapter-0.8-candidate');
+const candidateConsumerDirectory = join(tempRoot, 'adapter-candidate');
 const legacyConsumerDirectory = join(tempRoot, 'adapter-0.7.1-compatibility');
 const coreOnlyDirectory = join(tempRoot, 'core-only');
 const engineOnlyDirectory = join(tempRoot, 'engine-only');
@@ -49,6 +49,13 @@ async function makeConsumer(directory, dependencies, fixtures) {
     await cp(join(root, 'test/packed-consumer', fixture), join(directory, fixture));
   }
   runNpm(['install', '--no-audit', '--no-fund'], directory, `clean consumer install (${directory})`);
+}
+
+function readPackedManifest(tarballPath) {
+  const result = spawnSync('tar', ['-xOzf', tarballPath, 'package/package.json'], { encoding: 'utf8' });
+  if (result.error) throw result.error;
+  assert.equal(result.status, 0, `${basename(tarballPath)} manifest can be inspected`);
+  return JSON.parse(result.stdout);
 }
 
 async function assertValidatorNotInstalled(directory, label) {
@@ -130,10 +137,7 @@ try {
   assert.equal(tileFiles.some((file) => file.endsWith('.copc.laz')), false, 'Tiles tarball excludes COPC datasets');
   assert.equal(tileFiles.some((file) => file.includes('/node_modules/')), false, 'Tiles tarball excludes node_modules');
   assert.equal(tileFiles.some((file) => file.includes('copc-tiles-validate')), false, 'Tiles tarball excludes the test-only validator');
-  const packedManifestResult = spawnSync('tar', ['-xOzf', packedTilesPath, 'package/package.json'], { encoding: 'utf8' });
-  if (packedManifestResult.error) throw packedManifestResult.error;
-  assert.equal(packedManifestResult.status, 0, 'Tiles tarball manifest can be inspected');
-  const packedManifest = JSON.parse(packedManifestResult.stdout);
+  const packedManifest = readPackedManifest(packedTilesPath);
   const workspaceManifest = JSON.parse(await readFile(join(root, 'package.json'), 'utf8'));
   assert.equal(packedManifest.name, workspaceManifest.name, 'packed Tiles manifest retains the package name');
   assert.equal(packedManifest.version, workspaceManifest.version, 'packed Tiles version matches the workspace release candidate');
@@ -144,18 +148,25 @@ try {
 
   let packedAdapterName;
   let packedAdapter;
+  let packedAdapterPath;
+  let candidateVersion;
   if (process.env.COPC_ADAPTER_PACKED_CANDIDATE !== undefined) {
     const candidatePath = resolve(process.env.COPC_ADAPTER_PACKED_CANDIDATE);
     assert.ok(candidatePath.endsWith('.tgz'), 'Adapter candidate artifact is an npm tarball');
     assert.equal((await lstat(candidatePath)).isFile(), true, 'Adapter candidate artifact is a regular file');
     packedAdapterName = basename(candidatePath);
-    packedAdapter = `file:${candidatePath}`;
+    packedAdapterPath = candidatePath;
   } else if (process.env.COPC_ADAPTER_WORKSPACE_ROOT) {
     const adapterWorkspace = resolve(process.env.COPC_ADAPTER_WORKSPACE_ROOT);
-    runNpm(['pack', '--pack-destination', packDirectory], adapterWorkspace, 'Adapter 0.8.0 candidate npm pack');
-    packedAdapterName = (await readdir(packDirectory)).find((name) => name.startsWith('frillab-copc-adapter-0.8.0.') && name.endsWith('.tgz'));
-    if (!packedAdapterName) throw new Error('Adapter 0.8.0 candidate npm pack did not produce a tarball.');
-    packedAdapter = `file:${join(packDirectory, packedAdapterName)}`;
+    runNpm(['pack', '--pack-destination', packDirectory], adapterWorkspace, 'Adapter candidate npm pack');
+    packedAdapterName = (await readdir(packDirectory)).find((name) => name.startsWith('frillab-copc-adapter-') && name.endsWith('.tgz'));
+    if (!packedAdapterName) throw new Error('Adapter candidate npm pack did not produce a tarball.');
+    packedAdapterPath = join(packDirectory, packedAdapterName);
+  }
+  if (packedAdapterPath !== undefined) {
+    packedAdapter = `file:${packedAdapterPath}`;
+    candidateVersion = readPackedManifest(packedAdapterPath).version;
+    assert.match(candidateVersion, /^0\.[89]\.\d+(?:-.+)?$/u, 'Adapter candidate is an 0.8.x or 0.9.x build');
   }
 
   await makeConsumer(consumerDirectory, {
@@ -165,7 +176,7 @@ try {
     cesium: cesiumTestVersion,
     three: '0.186.1',
     typescript: '5.9.3',
-  }, ['api.ts', 'tsconfig.nodenext.json', 'tsconfig.bundler.json', 'runtime.mjs']);
+  }, ['api.ts', 'tsconfig.nodenext.json', 'tsconfig.bundler.json', 'runtime.mjs', 'backend-selection.mjs']);
   await assertValidatorNotInstalled(consumerDirectory, 'packed renderer consumer');
 
   const installedAdapterPath = join(consumerDirectory, 'node_modules/@frillab/copc-adapter');
@@ -180,6 +191,7 @@ try {
   run(process.execPath, [compiler, '--project', 'tsconfig.nodenext.json'], consumerDirectory, 'strict NodeNext packed consumer typecheck');
   run(process.execPath, [compiler, '--project', 'tsconfig.bundler.json'], consumerDirectory, 'strict Bundler packed consumer typecheck');
   run(process.execPath, ['runtime.mjs'], consumerDirectory, 'packed consumer ESM imports');
+  run(process.execPath, ['backend-selection.mjs'], consumerDirectory, 'packed consumer backend selection');
   console.log(`Renderer consumer installed file bytes: ${await installBytes(consumerDirectory)}`);
   for (const renderer of ['cesium', 'three']) {
     await writeBundleFixture(
@@ -201,19 +213,20 @@ try {
     cesium: cesiumTestVersion,
     three: '0.186.1',
     typescript: '5.9.3',
-  }, ['api.ts', 'tsconfig.nodenext.json', 'tsconfig.bundler.json', 'runtime.mjs']);
+  }, ['api.ts', 'tsconfig.nodenext.json', 'tsconfig.bundler.json', 'runtime.mjs', 'backend-selection.mjs']);
   await assertValidatorNotInstalled(candidateConsumerDirectory, 'packed candidate consumer');
   const candidateAdapterPath = join(candidateConsumerDirectory, 'node_modules/@frillab/copc-adapter');
   const candidateAdapter = JSON.parse(await readFile(join(candidateAdapterPath, 'package.json'), 'utf8'));
-  assert.equal(candidateAdapter.version, '0.8.0', 'second consumer uses the packed Adapter 0.8.0 candidate');
-  assert.equal((await lstat(candidateAdapterPath)).isSymbolicLink(), false, 'Adapter 0.8.0 consumer does not resolve a workspace symlink');
+  assert.equal(candidateAdapter.version, candidateVersion, 'second consumer uses the packed Adapter candidate');
+  assert.equal((await lstat(candidateAdapterPath)).isSymbolicLink(), false, 'Adapter candidate consumer does not resolve a workspace symlink');
   const candidateTiles = JSON.parse(await readFile(join(candidateConsumerDirectory, 'node_modules/@frillab/copc-tiles/package.json'), 'utf8'));
-  assert.equal(candidateTiles.peerDependencies?.['@frillab/copc-adapter'], '^0.7.1 || ^0.8.0');
+  assert.equal(candidateTiles.peerDependencies?.['@frillab/copc-adapter'], '^0.7.1 || ^0.8.0 || ^0.9.0');
   const candidateCompiler = join(candidateConsumerDirectory, 'node_modules/typescript/bin/tsc');
-  run(process.execPath, [candidateCompiler, '--project', 'tsconfig.nodenext.json'], candidateConsumerDirectory, 'Adapter 0.8 candidate strict NodeNext packed consumer typecheck');
-  run(process.execPath, [candidateCompiler, '--project', 'tsconfig.bundler.json'], candidateConsumerDirectory, 'Adapter 0.8 candidate strict Bundler packed consumer typecheck');
-  run(process.execPath, ['runtime.mjs'], candidateConsumerDirectory, 'Adapter 0.8 candidate packed consumer ESM imports');
-  console.log(`Adapter 0.8 candidate consumer installed file bytes: ${await installBytes(candidateConsumerDirectory)}`);
+  run(process.execPath, [candidateCompiler, '--project', 'tsconfig.nodenext.json'], candidateConsumerDirectory, 'Adapter candidate strict NodeNext packed consumer typecheck');
+  run(process.execPath, [candidateCompiler, '--project', 'tsconfig.bundler.json'], candidateConsumerDirectory, 'Adapter candidate strict Bundler packed consumer typecheck');
+  run(process.execPath, ['runtime.mjs'], candidateConsumerDirectory, 'Adapter candidate packed consumer ESM imports');
+  run(process.execPath, ['backend-selection.mjs'], candidateConsumerDirectory, 'Adapter candidate backend selection');
+  console.log(`Adapter candidate consumer installed file bytes: ${await installBytes(candidateConsumerDirectory)}`);
 
   }
 
@@ -224,7 +237,7 @@ try {
     cesium: cesiumTestVersion,
     three: '0.186.1',
     typescript: '5.9.3',
-  }, ['api.ts', 'tsconfig.nodenext.json', 'tsconfig.bundler.json', 'runtime.mjs']);
+  }, ['api.ts', 'tsconfig.nodenext.json', 'tsconfig.bundler.json', 'runtime.mjs', 'backend-selection.mjs']);
   await assertValidatorNotInstalled(legacyConsumerDirectory, 'Adapter 0.7.1 compatibility consumer');
   const legacyFullAdapter = JSON.parse(await readFile(join(legacyConsumerDirectory, 'node_modules/@frillab/copc-adapter/package.json'), 'utf8'));
   assert.equal(legacyFullAdapter.version, '0.7.1', 'compatibility consumer uses the exact older Registry release');
@@ -232,12 +245,13 @@ try {
   run(process.execPath, [legacyCompiler, '--project', 'tsconfig.nodenext.json'], legacyConsumerDirectory, 'Adapter 0.7.1 strict NodeNext compatibility typecheck');
   run(process.execPath, [legacyCompiler, '--project', 'tsconfig.bundler.json'], legacyConsumerDirectory, 'Adapter 0.7.1 strict Bundler compatibility typecheck');
   run(process.execPath, ['runtime.mjs'], legacyConsumerDirectory, 'Adapter 0.7.1 packed compatibility ESM imports');
+  run(process.execPath, ['backend-selection.mjs'], legacyConsumerDirectory, 'Adapter 0.7.1 backend selection');
   console.log(`Adapter 0.7.1 compatibility consumer installed file bytes: ${await installBytes(legacyConsumerDirectory)}`);
 
   await makeConsumer(coreOnlyDirectory, {
     '@frillab/copc-adapter': '0.7.1',
     '@frillab/copc-tiles': packedTiles,
-  }, ['core-only.mjs']);
+  }, ['core-only.mjs', 'backend-selection.mjs']);
   await assertValidatorNotInstalled(coreOnlyDirectory, 'renderer-free Core consumer');
   const legacyAdapter = JSON.parse(await readFile(join(coreOnlyDirectory, 'node_modules/@frillab/copc-adapter/package.json'), 'utf8'));
   assert.equal(legacyAdapter.version, '0.7.1', 'renderer-free Core consumer retains the older supported Adapter compatibility check');
@@ -251,6 +265,7 @@ try {
   }));
   assert.deepEqual(installedRendererPackages.filter(Boolean), [], 'Core-only consumer has no renderer packages installed');
   run(process.execPath, ['core-only.mjs'], coreOnlyDirectory, 'renderer-free Core ESM consumer');
+  run(process.execPath, ['backend-selection.mjs'], coreOnlyDirectory, 'renderer-free Core backend selection');
   await writeBundleFixture(
     coreOnlyDirectory,
     'bundle.js',

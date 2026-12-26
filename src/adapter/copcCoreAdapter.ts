@@ -36,7 +36,10 @@ import { TileNodeReaderError } from '../source/tileNodeSource.js';
 export type CopcCoreAdapterOptions = Readonly<{
   /** Input supported by the public Core factory: URL, File/Blob, or random-access source. */
   input: CopcInputSource;
-  /** Public Core backend identifier. No implicit backend fallback is performed. */
+  /**
+   * Public Core backend identifier. When omitted, the installed Adapter selects its default.
+   * No implicit backend fallback is performed.
+   */
   backend?: CopcBackendName;
   /** Adapter source options, including range limits, height policy and selected Extra Bytes. */
   contextOptions?: CopcContextOptions;
@@ -106,7 +109,7 @@ export class CopcCoreNodeSource implements TileConservativeNodeSource {
     if (typeof options.source.getConservativeNodeEcefBounds !== 'function') {
       throw new CopcCoreAdapterError(
         'MISSING_CONSERVATIVE_BOUNDS_API',
-        'Adapter Core 0.7.1 or 0.8.x getConservativeNodeEcefBounds(nodeKey) is required for the Tiles Core connector.',
+        'Adapter Core 0.7.1, 0.8.x, or 0.9.x getConservativeNodeEcefBounds(nodeKey) is required for the Tiles Core connector.',
       );
     }
     if (!Number.isSafeInteger(options.source.sourceGeneration) || options.source.sourceGeneration < 0) {
@@ -379,7 +382,7 @@ export async function createCopcCoreNodeSource(options: CopcCoreAdapterOptions):
   const core = await importCoreApi();
   const source = await core.createCopcContext(
     options.input,
-    options.backend ?? 'copc-js',
+    options.backend,
     options.contextOptions ?? {},
   );
   try {

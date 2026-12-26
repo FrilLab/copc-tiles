@@ -3,7 +3,7 @@ import {
   createCopcPointFieldSelection,
 } from '@frillab/copc-adapter/core';
 import { encodePointCloudGlb } from '../../src/gltf/pointCloudGlb.ts';
-import { CopcCoreNodeSource } from '../../src/adapter/copcCoreAdapter.ts';
+import { CopcCoreNodeSource, createCopcCoreNodeSource } from '../../src/adapter/copcCoreAdapter.ts';
 import { TileNodeReader } from '../../src/source/tileNodeReader.ts';
 import { createCopcTileResourceProvider } from '../../src/resources/copcTileResourceProvider.ts';
 
@@ -64,7 +64,7 @@ window.startRealAdapterIntegration = async (options = {}) => {
   let source;
   let connector;
   try {
-    source = await createCopcContext(sourceUrl, options.backend ?? 'copc-js', {
+    source = await createCopcContext(sourceUrl, options.backend, {
       rangeValidation,
       maxRangeBytes: MAX_NODE_BYTES,
       maxConcurrentRangeRequests: 2,
@@ -227,7 +227,7 @@ window.startRealAdapterIntegration = async (options = {}) => {
     const glbBase64 = toBase64(encoded.bytes);
     const base64ConversionMilliseconds = performance.now() - stageStartedAt;
     return {
-      adapterBackend: options.backend ?? 'copc-js',
+      adapterBackend: options.backend,
       adapterSourceGeneration: view.context.sourceGeneration,
       adapterTransformGeneration: view.context.transformGeneration,
       transformPlanIdentity: view.context.transformPlan.identity.key,
@@ -289,7 +289,23 @@ window.startRealAdapterIntegration = async (options = {}) => {
   }
 };
 
-window.verifyConservativeBounds = async ({ url, backend = 'copc-js', contextOptions = {} }) => {
+window.openThroughTilesFactory = async ({ url, backend }) => {
+  const source = await createCopcCoreNodeSource({
+    input: url,
+    sourceIdentity: 'autzen:factory',
+    ...(backend === undefined ? {} : { backend }),
+  });
+  try {
+    const page = await source.loadHierarchyPage(source.getRootHierarchyPage());
+    const root = page.nodes.find((node) => node.key === '0-0-0-0');
+    const view = await source.loadNode(root, { attributes: { rgb: true } });
+    return { hierarchyNodeCount: page.nodes.length, pointCount: view.pointCount };
+  } finally {
+    source.close();
+  }
+};
+
+window.verifyConservativeBounds = async ({ url, backend, contextOptions = {} }) => {
   const sourceUrl = new URL(url, window.location.href);
   const nativeFetch = window.fetch.bind(window);
   const sourceRequests = [];
@@ -368,7 +384,7 @@ window.verifyConservativeBounds = async ({ url, backend = 'copc-js', contextOpti
   }
 };
 
-window.verifyLiveProviderFailsClosed = async ({ url, backend = 'copc-js' }) => {
+window.verifyLiveProviderFailsClosed = async ({ url, backend }) => {
   let source;
   let connector;
   let hierarchyPageReads = 0;
