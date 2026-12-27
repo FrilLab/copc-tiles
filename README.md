@@ -69,8 +69,9 @@ and renderer integration are in the
 - A source-neutral engine for precision-aware point GLBs and 3D Tiles Tilesets.
 - On-demand node reads, resource serving, cancellation, and bounded caching.
 - An optional connector to the public `@frillab/copc-adapter/core` API.
-- Compatibility with Adapter `0.7.1` and `0.8.x`; renderer compatibility
-  depends on the standard 3D Tiles support of the consuming viewer.
+- Compatibility with Adapter `0.7.1` and `0.8.x`, with `0.9.x` support being
+  prepared. An omitted `backend` uses the installed Adapter's default. Renderer
+  compatibility depends on the standard 3D Tiles support of the consuming viewer.
 
 ## Known limits
 

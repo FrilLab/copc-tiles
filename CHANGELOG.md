@@ -2,11 +2,22 @@
 
 ## Unreleased
 
+### Fixed
+
+- Leave an omitted `backend` to the installed Adapter instead of always passing
+  `'copc-js'`, which Adapter 0.9 removes. Behavior with Adapter 0.7.1 and 0.8.x
+  is unchanged because their default is `copc-js`. An explicit `backend` is
+  passed through, and the Adapter's error for a removed backend is surfaced.
+
+### Compatibility
+
+- Extend the optional Adapter peer range to `^0.7.1 || ^0.8.0 || ^0.9.0`.
+  Adapter 0.9.0 is not published yet; checks used an unreleased Adapter build.
+
 ### Development
 
 - Update the exact Tiles development Adapter baseline to published `0.8.0`;
-  retain the optional `^0.7.1 || ^0.8.0` peer contract and packed coverage for
-  the older `0.7.1` release.
+  retain packed coverage for the older `0.7.1` release.
 
 ## 0.1.1 — 2026-11-04
 

@@ -19,7 +19,7 @@ import {
 
 const source = await createCopcCoreNodeSource({
   input: '/data/autzen.copc.laz',
-  backend: 'copc-js', // choose 'rust' explicitly to use Rust/WASM
+  // Omit `backend` to use the installed Adapter's default.
   sourceIdentity: 'catalog:autzen-2026-10', // opaque; do not use a signed URL
   contextOptions: { heightOffsetMeters: 0 },
 });
@@ -184,8 +184,9 @@ immutable transform plan, actual field availability, and ECEF Float64 buffers.
 Missing standard fields and Extra Dimensions are omitted and
 reported in the node context; Tiles does not create zero-filled attributes.
 Named Extra Bytes must be configured at source open and requested by exact
-case-sensitive name. Adapter's `copc-js` supports exact values where the LAS
-descriptor allows them; Rust/WASM explicitly rejects Extra Bytes requests.
+case-sensitive name. In Adapter 0.7.1 and 0.8.x, `copc-js` supports exact values
+where the LAS descriptor allows them, and Rust/WASM explicitly rejects Extra
+Bytes requests.
 
 `view.context.decodedPointEcefBounds` is the bound for that decoded node's
 transformed point content and is labeled
@@ -240,16 +241,30 @@ content from the camera, and the provider prepares only requested nodes.
 ## Adapter compatibility
 
 Tiles uses published Adapter 0.8.0 as its exact development baseline and
-supports the documented 0.7.1 and compatible 0.8.x `/core` APIs. The subpath publicly
+supports the documented 0.7.1 and compatible 0.8.x `/core` APIs. The peer range
+also admits 0.9.x, which is not published yet. The subpath publicly
 exports the node-source integration and conservative-bounds types/runtime.
 See the [versioned API matrix](./adapter-api-compatibility.md) for Registry
 integrity, exact method and result semantics, NodeNext checks, backend results,
 and the relationship to [Adapter issue #383](https://github.com/mors119/copc-adapter/issues/383).
 
+### Backend selection
+
+When `backend` is omitted, Tiles leaves the choice to the installed Adapter:
+
+| Adapter | Default | `backend: 'copc-js'` |
+| --- | --- | --- |
+| 0.7.1, 0.8.x | `copc-js` | Supported |
+| 0.9.x (not published yet) | Rust/WASM | Throws the Adapter's `TypeError` before source access |
+
+Tiles does not retry another backend. Remove an explicit `'copc-js'` before
+upgrading to Adapter 0.9. The published 0.7.1 and 0.8.0 packages could not load
+their Rust/WASM module in Node.js, so use `'rust'` with them only in browsers.
+
 ## Real-source browser checks
 
-The configured Autzen Chromium tests run with both `copc-js` and Rust/WASM and
-use bounded HTTP Range requests. They encode a real node, run Khronos and
+The configured Autzen Chromium tests run with every built-in backend of the
+installed Adapter and use bounded HTTP Range requests. They encode a real node, run Khronos and
 glTF semantic validation plus `@frillab/copc-tiles-validate` structural
 validation on the actual generated Tileset and GLB, then render the same
 primary GLB bytes in Cesium and Three. Structural validity is not full 3D

@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from '@playwright/test';
+import { adapterBackends } from './browser-utils.mjs';
 
 const cases = [
   {
@@ -36,7 +37,7 @@ const cases = [
 ];
 
 for (const sourceCase of cases) {
-  for (const backend of ['copc-js', 'rust']) {
+  for (const backend of adapterBackends) {
     test(`${sourceCase.name} conservative bounds through published /core and Tiles connector (${backend})`, async ({ page }) => {
       test.skip(!process.env[sourceCase.env], `Set ${sourceCase.env} to the local validated geographic COPC fixture.`);
       const pageErrors = [];

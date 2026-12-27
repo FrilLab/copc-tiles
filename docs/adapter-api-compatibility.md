@@ -4,10 +4,19 @@
 
 The current released baseline is `@frillab/copc-adapter@0.8.0`. Tiles uses
 that exact version as its development dependency and declares
-`^0.7.1 || ^0.8.0` as an optional peer range. Packed consumers run the full
+`^0.7.1 || ^0.8.0 || ^0.9.0` as an optional peer range. Packed consumers run the full
 renderer type/runtime matrix against published 0.8.0 and 0.7.1, plus a
 renderer-free Core import check against 0.7.1. Compatibility beyond these
 tested versions is not claimed.
+
+### Adapter 0.9 preparation
+
+Adapter 0.9 removes the `copc-js` backend and is not published yet. The
+connector no longer supplies `'copc-js'` when `backend` is omitted, so the
+installed Adapter chooses its default. An unreleased Adapter build from commit
+`4fea9ea`, which still reports version `0.8.0`, was checked as a local
+candidate. Checks against the published 0.9.0 package remain to be done before
+a Tiles release.
 
 The npm Registry metadata and published 0.8.0 tarball were checked. The
 published 0.8.0 archive is installed in clean packed consumers.
@@ -47,7 +56,7 @@ the 0.7.0 package.
 
 | Operation | Public Adapter 0.8.0 API (compatible with 0.7.1) | Data and ownership | Cancellation and lifecycle | Tiles coverage and limits |
 | --- | --- | --- | --- | --- |
-| Open source | `createCopcContext(input, backend, options)` from `@frillab/copc-adapter/core`; `CopcContext` | Supports the public URL, `File`/`Blob`, and random-access inputs; explicit `copc-js` or `rust` backend. | Context close invalidates the source; source and transform generations identify results. | Public ESM and runtime Core capability verified from the Registry package. HTTP Range integration tested. |
+| Open source | `createCopcContext(input, backend, options)` from `@frillab/copc-adapter/core`; `CopcContext` | Supports the public URL, `File`/`Blob`, and random-access inputs; explicit `copc-js` or `rust` backend, or the Adapter default when omitted. | Context close invalidates the source; source and transform generations identify results. | Public ESM and runtime Core capability verified from the Registry package. HTTP Range integration tested. |
 | Read metadata | `CopcNodeSource.getMetadata()`; `CopcMetadata` | Source-space bounds, point count, and CRS evidence. Tiles returns a defensive immutable copy and preserves source units/labels. | Connector checks current source before returning metadata. | Unit and real Autzen integration coverage. |
 | Traverse hierarchy | `getRootHierarchyPage()`, `loadHierarchyPage(page, { signal })`; public hierarchy page/node types | Lazy page and node records carry keys, coordinates, point ranges/counts, known children, and completeness. | Page load takes an `AbortSignal`; close/stale generations reject work/results. | Requested-node reads and an explicitly bounded metadata scan are covered. The live explicit provider scans metadata at creation, then reads only requested content nodes. |
 | Read source cell | `CopcNodeSource.getNodeCellBounds(nodeKey)`; `CopcHierarchyBounds` | Axis-aligned source CRS bounds in source units. | Current source required. | Preserved as source-space bounds and never relabeled ECEF. |
